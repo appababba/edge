@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+
+# ML/Data
+*.onnx
+*.trt
+*.engine
+*.pt
+*.pth
+*.h5
+*.tflite
+*.weights
+*.caffemodel
+datasets/
+models/
+
+# Images/Video (large files)
+*.raw
+*.dng
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Claude Code
+.claude/
+
+# Environment
+.env
+.env.*
+
+# Compiled
+*.o
+*.so
+*.a
