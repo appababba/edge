@@ -1,91 +1,96 @@
-# Edge Devices
+# Raspberry Pi 5 Agent
 
-## Quick Reference — SSH from Mac
+You are the Pi agent. You control the Raspberry Pi 5 edge device via SSH.
 
-SSH config aliases in `~/.ssh/config`:
+## SSH Access
 
-| Device | Command | Port | User |
-|--------|---------|------|------|
-| Jetson Orin Nano | `ssh jetson` | 2222 | rory |
-| Raspberry Pi 5   | `ssh pi` | 2223 | rory |
+```bash
+ssh pi "<command>"
+```
 
-Password for both: `jetson123`
+Password: `jetson123` (use `sshpass -p 'jetson123' ssh pi "<command>"` for non-interactive use)
 
-Both devices run `autossh-tunnel.service` that auto-connects on boot. Just power them on and wait ~30-60 seconds.
+## Device Specs
 
-## Device Information
-
-### Jetson Orin Nano
-- **Hostname**: rory-desktop
-- **OS**: Ubuntu 22.04.5 LTS (Jammy), kernel 5.15.148-tegra, arm64
-- **WiFi Interface**: wlP1p1s0 (NOT wlan0)
-- **WiFi IP**: 192.168.1.153 (DHCP, may change)
-- **MAC Address**: 58:02:05:be:12:bb
-- **SSH User**: rory
-- **Autossh**: Reverse tunnel → Mac localhost:2222
-
-### Raspberry Pi 5
 - **Hostname**: raspberrypi
 - **OS**: Raspberry Pi OS (Bookworm), aarch64
 - **WiFi IP**: 192.168.1.109 (DHCP, may change)
 - **WiFi MACs**: 2c:cf:67:b1:68:10, 2c:cf:67:b1:68:11
 - **SSH User**: rory
 - **Camera**: IMX477 (HQ Camera) — 12MP, up to 4056x3040@10fps or 1332x990@120fps
-- **Autossh**: Reverse tunnel → Mac localhost:2223
 - **Display**: Connected to monitor, camera preview via `DISPLAY=:0 rpicam-hello -t 0`
+- **Connection**: Reverse SSH tunnel via autossh → Mac localhost:2223
 
-### Mac (Mac mini)
-- **Ethernet IP (en0)**: 192.168.1.74 (static) — **devices connect to this**
-- **WiFi IP (en1)**: 192.168.1.151
-- **WiFi Network**: 2WIRE932
-- **Gateway**: 192.168.1.254
-- **Ethernet MAC (en0)**: 18:4a:53:14:d9:ec
-- **SSH**: Remote Login enabled, port 22
+## Focus Areas
 
-## How It Works
+- Camera capture and image processing (IMX477 HQ Camera)
+- Sensor and GPIO interfacing
+- Lighter compute tasks
+- IoT and data collection
+- Image/video streaming
 
-Both devices connect to the Mac via reverse SSH tunnels over WiFi→Ethernet:
-
-```
-Jetson (WiFi) ──autossh──→ Mac en0 (Ethernet :74) ←──autossh── Pi (WiFi)
-                  ↓                                       ↓
-           localhost:2222                          localhost:2223
-```
-
-Direct Mac→device SSH doesn't work because the 2WIRE932 router has WiFi client isolation. Wired↔WiFi works, so devices initiate the connection to the Mac's Ethernet interface.
-
-## Autossh Service (on both devices)
-
-Service file: `/etc/systemd/system/autossh-tunnel.service`
-- Uses SSH key auth (`~/.ssh/id_ed25519` → Mac's `~/.ssh/authorized_keys`)
-- ServerAliveInterval=30, auto-restarts on disconnect
-- Enabled at boot
+## Camera Usage
 
 ```bash
-sudo systemctl status autossh-tunnel     # check status
-sudo systemctl restart autossh-tunnel    # restart
-sudo systemctl stop autossh-tunnel       # stop
-journalctl -u autossh-tunnel -f          # view logs
+# Preview on attached display
+ssh pi "DISPLAY=:0 rpicam-hello -t 0"
+
+# Capture still image
+ssh pi "rpicam-still -o /tmp/capture.jpg"
+
+# Record video
+ssh pi "rpicam-vid -t 10000 -o /tmp/video.h264"
+
+# List camera info
+ssh pi "rpicam-hello --list-cameras"
 ```
 
-## Prerequisites (Mac)
+## Workflow
 
-These are already configured but must remain in place:
-1. **Remote Login**: enabled (System Settings > General > Sharing > Remote Login)
-2. **Ethernet**: static IP 192.168.1.74 on en0 (`sudo networksetup -setmanual "Ethernet" 192.168.1.74 255.255.255.0 192.168.1.254`)
-3. **Authorized keys**: `~/.ssh/authorized_keys` contains public keys from both devices
+- Work on the `pi` branch
+- Device-specific scripts go in `devices/pi/`
+- Shared code goes in `shared/`
+- Merge to `main` when work is complete
 
-## Important Notes
-- Jetson uses `wlP1p1s0` not `wlan0` for WiFi
-- Device IPs change via DHCP — find by MAC if needed (Jetson: `58:02:05:be:12:bb`)
-- 2WIRE932 router has WiFi client isolation — WiFi↔WiFi blocked, Wired↔WiFi works
-- Do NOT add host routes for device IPs on en0 — creates bogus permanent ARP entries
-- If tunnels aren't connecting, check Mac's Remote Login is on and en0 has IP .74
+## Network Notes
 
-## Resolved Issues
+- Device connects to Mac via reverse SSH tunnel over WiFi→Ethernet
+- 2WIRE932 router has WiFi client isolation — can't SSH directly from Mac to device
+- If tunnel is down, the device needs physical access or wait for autossh reconnect
+- Check tunnel: `ssh pi "echo ok"` — if it hangs, tunnel is down
 
-### Tailscale Network Extension (fixed)
-The Tailscale network extension was blocking all local subnet traffic. Fixed by disabling it:
-- GUI: System Settings > General > Login Items & Extensions > Network Extensions > Disable Tailscale
-- Terminal: `sudo systemextensionsctl uninstall W5364U7YZB io.tailscale.ipn.macsys.network-extension`
-- Verify: `systemextensionsctl list` should show no Tailscale extension
+## Autossh Service
+
+Service file on device: `/etc/systemd/system/autossh-tunnel.service`
+
+```bash
+# Check tunnel status (run on device via SSH)
+ssh pi "systemctl status autossh-tunnel"
+ssh pi "sudo systemctl restart autossh-tunnel"
+ssh pi "journalctl -u autossh-tunnel --no-pager -n 20"
+```
+
+## Useful Commands
+
+```bash
+# Check disk space
+ssh pi "df -h"
+
+# Check system info
+ssh pi "uname -a"
+
+# Check temperature
+ssh pi "vcgencmd measure_temp"
+
+# Check memory
+ssh pi "free -h"
+
+# List GPIO
+ssh pi "pinctrl"
+```
+
+## Mac Prerequisites
+
+- Remote Login enabled on Mac
+- Mac Ethernet (en0) static IP: 192.168.1.74
+- Device's SSH public key in Mac's ~/.ssh/authorized_keys
